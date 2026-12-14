@@ -1,0 +1,99 @@
+<!--
+  AD Detection Lab - custom Wazuh rules
+  Add to /var/ossec/etc/rules/local_rules.xml on the Wazuh manager.
+  Validate with: /var/ossec/bin/wazuh-analysisd -t   then restart wazuh-manager.
+
+  Anchor note: successful 4768/4769/4662 events do NOT match the built-in
+  logon-success rule (60106). They terminate at 60103 (the generic
+  AUDIT_SUCCESS grouper). Wazuh walks only the first matching branch, so
+  custom rules for these events must anchor on if_sid 60103 or they never fire.
+-->
+<group name="ad_lab,attack_detection,">
+
+  <!-- Lab 1: Kerberos user enumeration -->
+  <!-- A 4768 for an unknown principal (status 0x6) = a guessed username that doesn't exist. -->
+  <rule id="100400" level="3">
+    <if_sid>60104</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.status">^0x6$</field>
+    <description>AD Lab: Kerberos TGT request for unknown principal (possible user enumeration)</description>
+    <group>kerberos,</group>
+  </rule>
+
+  <!-- Correlation: 10+ unknown-principal requests from one source in 60s = enumeration sweep.
+       ignore="300" dedupes the sliding-window double-fire. -->
+  <rule id="100401" level="12" frequency="10" timeframe="60" ignore="300">
+    <if_matched_sid>100400</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <description>AD Lab: Kerberos user enumeration sweep from $(win.eventdata.ipAddress)</description>
+    <group>kerberos,</group>
+  </rule>
+
+  <!-- Lab 2: Password spraying -->
+  <!-- Wazuh already catches the failure volume (built-in 60204). The valuable signal is a
+       SUCCESS from a source that was just spraying. Anchored on 92652 (NTLM network logon
+       success) because a remote NTLM success classifies there, not under generic logon success.
+       Negate drops nxc's ANONYMOUS LOGON null session and machine accounts. -->
+  <rule id="100410" level="12" timeframe="300">
+    <if_sid>92652</if_sid>
+    <if_matched_sid>60204</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <field name="win.eventdata.targetUserName" negate="yes" type="pcre2">\$$|^ANONYMOUS LOGON$</field>
+    <description>AD Lab: Logon success from a source that was just password spraying - $(win.eventdata.targetUserName) from $(win.eventdata.ipAddress)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <!-- Lab 3: Kerberoasting -->
+  <!-- RC4 variant. On Server 2025 tickets default to AES256 (0x12), so this stays quiet on a
+       default roast - that is correct, and the lesson: cipher-based Kerberoast detection is weak
+       on a modern DC. Kept for legacy/RC4-forced roasts. -->
+  <rule id="100420" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.ticketEncryptionType">^0x17$</field>
+    <field name="win.eventdata.serviceName" negate="yes" type="pcre2">\$$|^krbtgt$</field>
+    <description>AD Lab: RC4 Kerberoasting - TGS requested with RC4 for $(win.eventdata.serviceName)</description>
+    <mitre><id>T1558.003</id></mitre>
+    <group>kerberos,</group>
+  </rule>
+
+  <!-- Honeytoken Kerberoast: a canary service account with an SPN and no legitimate use.
+       Any TGS request for it is malicious by definition - fires regardless of cipher. -->
+  <rule id="100421" level="13">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.serviceName">^svc_backup_svc$</field>
+    <description>AD Lab: Honeytoken Kerberoast - TGS requested for canary SPN account svc_backup_svc</description>
+    <mitre><id>T1558.003</id></mitre>
+    <group>kerberos,deception,</group>
+  </rule>
+
+  <!-- Lab 4: AS-REP roasting -->
+  <!-- A successful 4768 with pre-auth type 0 only happens for accounts flagged
+       DoesNotRequirePreAuth. Keys on preAuthType, not the cipher, so it holds for RC4 or AES. -->
+  <rule id="100430" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.preAuthType">^0$</field>
+    <field name="win.eventdata.status">^0x0$</field>
+    <field name="win.eventdata.targetUserName" negate="yes" type="pcre2">\$$</field>
+    <description>AD Lab: AS-REP Roasting - TGT for pre-auth-disabled account $(win.eventdata.targetUserName)</description>
+    <mitre><id>T1558.004</id></mitre>
+    <group>kerberos,</group>
+  </rule>
+
+  <!-- Lab 5: BloodHound / AD enumeration (honey-object canary) -->
+  <!-- A decoy object with a Read-property audit SACL. Any directory read of it generates a 4662.
+       Nothing legitimate reads it, so any hit = enumeration (BloodHound, nxc, ldapsearch, PowerView).
+       Replace the objectName GUID below with your honey object's objectGUID. -->
+  <rule id="100440" level="13">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4662$</field>
+    <field name="win.eventdata.objectName" type="pcre2">REPLACE-WITH-YOUR-HONEY-OBJECT-GUID</field>
+    <field name="win.eventdata.subjectUserName" negate="yes" type="pcre2">\$$|^SYSTEM$</field>
+    <description>AD Lab: Honey object read - canary accessed by $(win.eventdata.subjectUserName), possible AD enumeration</description>
+    <mitre><id>T1087.002</id></mitre>
+    <group>deception,</group>
+  </rule>
+
+</group>
