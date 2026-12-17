@@ -17,11 +17,11 @@ Practice real exploitation and privilege escalation techniques without any risk 
 
 ## Design decisions worth noting
 
-**Same-zone traffic isn't automatic on a custom zone.** Unlike built-in firewall zones which typically allow same-zone traffic by default, a newly created custom zone starts fully closed, including to itself. Had to add an explicit "same zone → same zone" allow rule before the attacker box could even reach the victim boxes.
+**Intra-VLAN traffic never touches the zone firewall.** Kali, Metasploitable and DVWA share one VLAN, so their traffic is switched at layer 2 and never reaches the gateway; a zone firewall policy (including a "same zone → same zone" allow rule) can't gate it. What actually blocked the attacker box from reaching the victim boxes was the network's client-isolation toggle (a switch-level ACL), and disabling it was the real fix.
 
 **A "network isolation" toggle and a "firewall zone" are not the same protection, and stacking them can backfire.** The router's built-in per-network isolation toggle blocks *peer-to-peer* traffic within a single subnet — which is the opposite of what's needed here, since Kali needs to reach Metasploitable/DVWA on the same VLAN. Zone-based firewall rules already handled cross-VLAN containment; the isolation toggle was redundant for that job and actively broke intra-VLAN attacker-to-victim traffic.
 
-**Old guest OSes and modern hypervisor defaults don't always mix.** Metasploitable's decade-plus-old kernel has no VirtIO drivers, so the hypervisor's default high-performance disk controller left it unable to find its own boot disk. Switching to a legacy-compatible IDE controller fixed it immediately — a good reminder that "modern default" isn't always "correct default" when dealing with legacy guest systems.
+**Old guest OSes and modern hypervisor defaults don't always mix.** Metasploitable's 2008-era kernel (2.6.24) has no virtio-scsi support (added in Linux 3.4), so Proxmox's default VirtIO SCSI disk controller left it unable to find its own boot disk. Switching to a legacy-compatible IDE controller fixed it immediately — a good reminder that "modern default" isn't always "correct default" when dealing with legacy guest systems.
 
 **Narrow, purpose-scoped admin access rather than broad trust.** Rather than allowing full access from the admin workstation into the range, each management protocol (SSH, web management, remote desktop) got its own explicitly scoped, individually named firewall rule — easy to audit, easy to revoke independently.
 

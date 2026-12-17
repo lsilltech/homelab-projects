@@ -6,10 +6,10 @@
 
 Collecting from Kali failed at first, and the failure is a genuine Server 2025 hardening lesson:
 
-- **LDAP signing is enforced** by default, so a plain LDAP bind is refused and collectors fall back to LDAPS (636).
-- The DC had **no LDAPS listener** (no AD CS, no certificate), so the fallback got connection-reset. Every Linux LDAP collector hit the same wall.
+- **LDAP signing is enforced** by default, which rejects unsigned/simple binds, not all LDAP. The signed SASL (Kerberos) LDAP queries in Labs 3-4 (`nxc ldap --kerberoasting` / `--asreproast`) worked fine on 389. The BloodHound collectors (`bloodhound.py`, `nxc --bloodhound`) were refused and fell back to LDAPS (636).
+- The DC had **no LDAPS listener** (no AD CS, no certificate), so that fallback got connection-reset. Only the BloodHound collectors hit this wall.
 
-That's a free defensive win worth noting: enforced LDAP signing plus no LDAPS blocks a whole class of naive recon tooling. To continue the lab I enabled LDAPS with a self-signed cert. The non-obvious part: a DC without AD CS wants its LDAPS cert in the **NTDS\Personal service store**, not just the computer's Personal store, the `LocalMachine\My` auto-pickup and the `renewServerCertificate` rootDSE op both failed (the renew needs a sealed connection, blocked by the very signing being worked around). Importing into the NTDS service store via MMC did it, confirmed with `openssl s_client -connect 10.10.10.10:636`.
+That's a free defensive win worth noting: enforced LDAP signing plus no LDAPS blocks a whole class of naive recon tooling. To continue the lab I enabled LDAPS with a self-signed cert. The non-obvious part: on a DC without AD CS, the **NTDS\Personal service store** is the reliable route, not the only option. A DC can serve LDAPS from `LocalMachine\My` if the cert has the Server Auth EKU, the DC's FQDN, its private key, and chains to a trusted root; my self-signed cert failed that trust-chain check, so the `LocalMachine\My` auto-pickup didn't work, and the `renewServerCertificate` rootDSE op failed too (the renew needs a sealed connection, blocked by the very signing being worked around). Importing into the NTDS service store via MMC did it, confirmed with `openssl s_client -connect 10.10.10.10:636`.
 
 ## The attack path
 

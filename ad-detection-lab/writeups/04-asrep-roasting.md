@@ -8,16 +8,16 @@ Accounts flagged "do not require Kerberos pre-authentication" let anyone request
 
 ```
 nxc ldap 10.10.10.10 -u jcarter -p 'Winter2026!' --asreproast out.hash
-hashcat -m 32100 out.hash wordlist.txt
+hashcat -m 32200 out.hash wordlist.txt
 ```
 
 Only `ascott` came back (the one account seeded with pre-auth disabled).
 
-## The Server 2025 twist (again)
+## The RC4-hardening twist (again)
 
-The hash came back as **`$krb5asrep$18$`**, AES256, so the crack needs hashcat mode **32100**, not the RC4 mode 18200 most guides show. Same AES-default theme as Lab 3.
+The hash came back as **`$krb5asrep$18$`**, AES256, so the crack needs hashcat mode **32200**, not the RC4 mode 18200 most guides show. Same AES theme as Lab 3: Microsoft's 2026 Kerberos RC4 hardening (CVE-2026-20833), enforced on any fully-patched DC from Server 2016 through 2025, not a Server 2025 default.
 
-A nice detail in the raw event: `Ticket Encryption Type: 0x17` (that's the TGT, encrypted with the krbtgt RC4 key) while the crackable AS-REP enc-part is AES256, different keys, different ciphers, and only the user-key part matters to the attacker.
+A nice detail in the raw event: `Ticket Encryption Type: 0x17`. That field on the 4768 reflects the RC4 session-key etype, not the TGT itself; a modern KDC encrypts the TGT with the krbtgt AES key, and the field reporting RC4 is a known logging quirk. The crackable AS-REP enc-part was separately AES256 (`$krb5asrep$18$`), and only that user-key part matters to the attacker.
 
 ## The detection
 

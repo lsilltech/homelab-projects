@@ -8,7 +8,7 @@ This is a blue-team project built on a red-team exercise. For each classic AD at
 
 Most AD attack content stops at "I got Domain Admin." That's the easy half. The hard and more useful half, especially for a SOC role, is: *would anyone have seen it?* This lab answers that for each technique with a working detection, the telemetry that backs it, and an honest note on what still slips through.
 
-Everything runs on **Windows Server 2025**, which matters: several textbook detections that work on older DCs quietly fail here, and those failures are some of the best lessons in the project.
+Everything runs on a fully-patched **Windows Server 2025** DC, which matters: several textbook detections quietly fail on a modern, patched DC, and those failures are some of the best lessons in the project.
 
 ## Environment
 
@@ -39,10 +39,10 @@ Custom rules live in [`rules/local_rules.xml`](rules/local_rules.xml). Full per-
 
 ## The lessons that actually stuck
 
-- **Server 2025 defaults to AES, and that breaks classic Kerberoast/AS-REP detection.** Tickets come back as AES256 (`$...$18$`), not RC4 (`$...$17$` / `$23$`), so the standard "alert on RC4 downgrade" rule never fires on a default roast. The detection has to key on *behavior* (a canary SPN, request volume), not the cipher. (Labs 3 and 4.)
+- **Microsoft's 2026 Kerberos RC4 hardening forces AES, and that breaks classic Kerberoast/AS-REP detection.** Its enforcement (CVE-2026-20833) applies to any fully-patched DC from Server 2016 through 2025, not just Server 2025. Tickets come back as AES256 (`$...$18$`), not RC4 (`$...$23$`), so the standard "alert on RC4 downgrade" rule never fires on a default roast. The detection has to key on *behavior* (a canary SPN, request volume), not the cipher. (Labs 3 and 4.)
 - **A correct Wazuh rule can silently never fire if it's anchored wrong.** A successful `4769`/`4768`/`4662` does not match the built-in logon-success rule (60106); it rides up to `60103`, the generic AUDIT_SUCCESS grouper, and terminates there. Wazuh only walks the first matching branch, so custom rules hung off the wrong parent are dead on arrival. Anchoring on `60103` fixed every Kerberos/DS-access rule in this lab. (Lab 3 was a six-round debug to find this.)
 - **AD reconnaissance is nearly invisible to stock logging.** A full BloodHound collection, every user, group, ACL, and the path to Domain Admins, generated *two* benign "remote logon" events. LDAP reads aren't audited by default, and the collection rides the legitimate authenticated channel. The practical detection is deception: a honey object that nothing should ever read. (Lab 5.)
-- **Modern DC hardening breaks naive tooling, for free.** Enforced LDAP signing on Server 2025 blocked every Linux LDAP collector until LDAPS was stood up. That's a real, no-cost defensive win worth knowing exists.
+- **Modern DC hardening breaks naive tooling, for free.** Enforced LDAP signing on Server 2025 rejected unsigned/simple binds, which broke the BloodHound collectors until LDAPS was stood up (signed Kerberos LDAP queries still worked). That's a real, no-cost defensive win worth knowing exists.
 - **Server 2025's SMB auth rate limiter degrades spraying automatically** (~2s delay per failed auth) while the DC still logs every failure, so the defender keeps full visibility while the attacker's feedback gets worse. (Lab 2.)
 
 ## How detection was validated

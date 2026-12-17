@@ -13,9 +13,9 @@ hashcat -m 19700 out.hash wordlist.txt
 
 The weak service account (`svc_sql`, password `Password123!`) cracked instantly. A second SPN account, `svc_backup_svc`, is a **honeytoken** with a long random password, it exists only to be a trap.
 
-## The Server 2025 twist
+## The RC4-hardening twist
 
-The cracked hash came back as **`$krb5tgs$18$`**, AES256, not RC4 (`$17$`). Server 2025 issues AES service tickets by default. This matters a lot for detection:
+The cracked hash came back as **`$krb5tgs$18$`**, AES256, not RC4 (`$23$`). The DC issues AES service tickets because of Microsoft's 2026 Kerberos RC4 hardening (CVE-2026-20833), whose enforcement applies to any fully-patched DC from Server 2016 through 2025, not Server 2025 specifically. This matters a lot for detection:
 
 - The classic Kerberoast detection alerts on an **RC4 downgrade** (`ticketEncryptionType 0x17`), because attackers historically forced RC4 for faster cracking.
 - On a default modern roast there is no RC4, so that rule never fires.

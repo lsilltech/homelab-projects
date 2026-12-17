@@ -44,7 +44,8 @@
   </rule>
 
   <!-- Lab 3: Kerberoasting -->
-  <!-- RC4 variant. On Server 2025 tickets default to AES256 (0x12), so this stays quiet on a
+  <!-- RC4 variant. Under Microsoft's 2026 Kerberos RC4 hardening (CVE-2026-20833, enforced on any
+       fully-patched 2016-2025 DC) tickets come back AES256 (0x12), so this stays quiet on a
        default roast - that is correct, and the lesson: cipher-based Kerberoast detection is weak
        on a modern DC. Kept for legacy/RC4-forced roasts. -->
   <rule id="100420" level="12">
