@@ -96,4 +96,18 @@
     <group>deception,</group>
   </rule>
 
+  <!-- Lab 6: DCSync -->
+  <!-- 4662 with the DS-Replication-Get-Changes / Get-Changes-All GUIDs. Legitimate DC-to-DC
+       replication produces the identical event, so the actor is the only discriminator:
+       negate machine accounts, and any remaining hit is a user account replicating secrets. -->
+  <rule id="100450" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4662$</field>
+    <field name="win.eventdata.properties" type="pcre2">1131f6aa-9c07-11d1-f79f-00c04fc2dcd2|1131f6ad-9c07-11d1-f79f-00c04fc2dcd2</field>
+    <field name="win.eventdata.subjectUserName" negate="yes" type="pcre2">\$$</field>
+    <description>AD Lab: DCSync - directory replication rights used by non-machine account $(win.eventdata.subjectUserName) (credential theft / domain compromise)</description>
+    <mitre><id>T1003.006</id></mitre>
+    <group>credential_access,</group>
+  </rule>
+
 </group>

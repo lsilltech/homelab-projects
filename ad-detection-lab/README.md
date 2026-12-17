@@ -32,6 +32,7 @@ Telemetry: Windows Security auditing (advanced audit policy GPO) plus Sysmon (ol
 | 3 | Kerberoasting | 4769 (TGS request) | 100420 (RC4), 100421 (honeytoken) | T1558.003 |
 | 4 | AS-REP roasting | 4768 pre-auth type `0` | 100430 | T1558.004 |
 | 5 | BloodHound / AD recon | 4662 (directory read) | 100440 (honey-object canary) | T1087.002 |
+| 6 | [DCSync](writeups/06-dcsync.md) | 4662 (replication-rights GUIDs) | 100450 (non-machine-account replication) | T1003.006 |
 
 Custom rules live in [`rules/local_rules.xml`](rules/local_rules.xml). Full per-lab writeups are in [`writeups/`](writeups/).
 
