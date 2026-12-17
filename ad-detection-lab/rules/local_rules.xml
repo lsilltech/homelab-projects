@@ -110,4 +110,18 @@
     <group>credential_access,</group>
   </rule>
 
+  <!-- Lab 7: Golden Ticket -->
+  <!-- A forged TGT produces no 4768 and its AES use looks legitimate, so detect the tooling instead.
+       No real Windows client advertises DES-CBC-MD5; impacket's hardcoded etype set does.
+       Negate drops machine accounts (DC01$@...). Catches impacket/Linux tooling, not Rubeus. -->
+  <rule id="100460" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.clientAdvertizedEncryptionTypes" type="pcre2">DES-CBC-MD5</field>
+    <field name="win.eventdata.targetUserName" negate="yes" type="pcre2">\$@</field>
+    <description>AD Lab: Non-Windows Kerberos client (impacket-style etype set incl. DES) requested service ticket for $(win.eventdata.targetUserName) from $(win.eventdata.ipAddress) - forged-ticket / credential-theft tooling</description>
+    <mitre><id>T1558</id></mitre>
+    <group>credential_access,</group>
+  </rule>
+
 </group>
